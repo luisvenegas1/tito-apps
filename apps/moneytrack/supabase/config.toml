@@ -248,6 +248,20 @@ otp_expiry = 3600
 # subject = "You have been invited"
 # content_path = "./supabase/templates/invite.html"
 
+# Correos en español (en producción se pegan en el panel: ver email-templates/README.md)
+[auth.email.template.confirmation]
+subject = "Confirma tu correo en Money Track"
+content_path = "./supabase/email-templates/confirm-signup.html"
+
+[auth.email.template.recovery]
+subject = "Cambia tu contraseña de Money Track"
+content_path = "./supabase/email-templates/reset-password.html"
+
+[auth.email.notification.password_changed]
+enabled = true
+subject = "Tu contraseña de Money Track cambió"
+content_path = "./email-templates/password-changed.html"
+
 # Uncomment to customize notification email template
 # [auth.email.notification.password_changed]
 # enabled = true
