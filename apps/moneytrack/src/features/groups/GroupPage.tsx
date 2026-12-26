@@ -195,24 +195,24 @@ function SyncNotice({ group, count }: { group: GroupView; count: number }) {
     <section className="notice mx-4 mt-3 rounded-2xl p-3 text-sm">
       <p className="font-semibold">{count === 1 ? "1 gasto del grupo falta o cambió en tus gastos personales" : `${count} gastos del grupo faltan o cambiaron en tus gastos personales`}</p>
       <p>Se suma solo tu parte de cada uno, para que cuente en tu mes.</p>
-      <div className="mt-2 flex gap-2">
+      <div className="mt-2 space-y-2">
         <Select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Categoría">
           <option value="">Sin categoría</option>
           {categories.filter((c) => !c.is_archived && c.kind_hint === "expense").map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}
         </Select>
         <Button
-          size="sm"
+          fullWidth
           disabled={sync.isPending}
           onClick={async () => {
             try {
               await sync.mutateAsync({ group: group.id, category: category || null });
-              toast.show("Tu parte ya está en tus gastos", "success");
+              toast.show("Agregado a tus gastos personales", "success");
             } catch (e) {
               toast.show(errorMessage(e), "danger");
             }
           }}
         >
-          Agregar mi parte
+          Agregar a mis gastos personales
         </Button>
       </div>
     </section>
@@ -295,7 +295,7 @@ function ExpenseSheet({ group: g, entry, linked, onClose }: { group: GroupView; 
           <div className="rounded-xl bg-surface-subtle px-3 py-2.5 text-sm">
             <label className="flex items-center gap-2 font-semibold">
               <input type="checkbox" className="h-4 w-4 accent-emerald-600" checked={addMine} onChange={(e) => setAddMine(e.target.checked)} />
-              Contar mi parte en mis gastos
+              Agregar mi parte a mis gastos personales
             </label>
             {addMine && (
               <Select className="mt-2" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Categoría">
