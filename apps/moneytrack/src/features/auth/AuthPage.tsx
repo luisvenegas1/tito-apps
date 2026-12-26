@@ -34,7 +34,9 @@ export function AuthPage({ presetEmail, intro }: { presetEmail?: string; intro?:
         if (error) throw error;
         if (!data.session) setNotice("Te enviamos un correo para confirmar tu cuenta. Ábrelo y vuelve aquí.");
       } else {
-        await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset` });
+        // Supabase no da error si el correo no existe; solo si el envío falló o se pasó el límite.
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset` });
+        if (error) throw error;
         setNotice("Si ese correo tiene cuenta, te llegará un enlace para cambiar la contraseña.");
       }
     } catch (err) {

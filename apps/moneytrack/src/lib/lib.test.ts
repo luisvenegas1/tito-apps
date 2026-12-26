@@ -7,6 +7,7 @@ import { balances, ledgerRows, periodTotals } from "./ledger";
 import { paymentState, paymentStateLabel } from "./payments";
 import { addMonths, monthLabel, monthRange } from "./dates";
 import { parseCSV, toCSV } from "./csv";
+import { errorMessage } from "./errors";
 import type { SharedEntry } from "./supabase/types";
 
 describe("money", () => {
@@ -250,5 +251,13 @@ describe("csv", () => {
     const rows = [["fecha", "nota"], ["2026-09-01", 'Súper "Más x Menos", Escazú']];
     expect(parseCSV(toCSV(rows))).toEqual(rows);
     expect(parseCSV("a;b\n1;2\n")).toEqual([["a", "b"], ["1", "2"]]);
+  });
+});
+
+describe("errores de envío de correo", () => {
+  it("explica el límite de correos y las fallas de envío", () => {
+    expect(errorMessage(new Error("email rate limit exceeded"))).toMatch(/demasiados correos/);
+    expect(errorMessage(new Error("For security purposes, you can only request this after 45 seconds."))).toMatch(/demasiados correos/);
+    expect(errorMessage(new Error("Error sending recovery email"))).toMatch(/No pudimos enviar/);
   });
 });
