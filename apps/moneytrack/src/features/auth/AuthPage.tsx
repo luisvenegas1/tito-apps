@@ -89,7 +89,11 @@ export function AuthPage({ presetEmail, intro }: { presetEmail?: string; intro?:
         </div>
 
         {error && <p role="alert" className="mt-4 rounded-xl bg-deficit/10 px-3 py-2 text-sm text-deficit">{error}</p>}
-        {notice && <p className="mt-4 rounded-xl bg-mint/40 px-3 py-2 text-sm text-teal-deep">{notice}</p>}
+        {notice && (
+          <p role="status" className="mt-4 rounded-xl border border-emerald-600/40 bg-mint/40 px-3 py-2 text-sm font-medium text-teal-deep dark:bg-emerald-500/15 dark:text-mint">
+            {notice}
+          </p>
+        )}
 
         <Button type="submit" fullWidth size="lg" className="mt-6" disabled={busy}>
           {busy ? "Un momento…" : title}
