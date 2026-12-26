@@ -4,12 +4,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@titoapps/ui";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { AuthPage } from "@/features/auth/AuthPage";
-import { acceptInvite, invitePreview, pendingInvite } from "@/features/data/shared";
+import { acceptAnyInvite, findInvite, pendingInvite, type InviteInfo } from "@/features/data/shared";
 import { errorMessage } from "@/lib/errors";
 import { Loading } from "@/components/Empty";
 import { qk } from "@/lib/query";
-
-type Preview = Awaited<ReturnType<typeof invitePreview>> | null;
 
 /** /invitacion/:token — pública. Muestra quién invita, pide entrar y acepta. */
 export function AcceptInvitePage() {
@@ -17,23 +15,24 @@ export function AcceptInvitePage() {
   const { session, loading, signOut } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const [preview, setPreview] = useState<Preview | undefined>(undefined);
+  const [preview, setPreview] = useState<InviteInfo | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     pendingInvite.set(token);
-    invitePreview(token).then(setPreview).catch(() => setPreview(null));
+    findInvite(token).then(setPreview).catch(() => setPreview(null));
   }, [token]);
 
   async function accept() {
+    if (!preview) return;
     setBusy(true);
     setError(null);
     try {
-      const accountId = await acceptInvite(token);
+      const path = await acceptAnyInvite(preview.kind, token);
       pendingInvite.clear();
-      await qc.invalidateQueries({ queryKey: qk.accounts });
-      navigate(`/cuentas/${accountId}`, { replace: true });
+      await Promise.all([qc.invalidateQueries({ queryKey: qk.accounts }), qc.invalidateQueries({ queryKey: qk.groups })]);
+      navigate(path, { replace: true });
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -55,7 +54,7 @@ export function AcceptInvitePage() {
   }
 
   if (!session) {
-    return <AuthPage presetEmail={preview.email} intro={`${preview.creditor_label} te invitó a ver y llevar juntos la cuenta que comparten.`} />;
+    return <AuthPage presetEmail={preview.email} intro={preview.group ? `${preview.inviter} te invitó a llevar juntos los gastos de "${preview.group}".` : `${preview.inviter} te invitó a ver y llevar juntos la cuenta que comparten.`} />;
   }
 
   const wrongEmail = session.user.email?.toLowerCase() !== preview.email;
@@ -63,9 +62,9 @@ export function AcceptInvitePage() {
   return (
     <div className="mx-auto max-w-md px-6 pt-16">
       <img src="/icon.svg" alt="" className="h-14 w-14 rounded-2xl" />
-      <h1 className="mt-6 text-2xl font-extrabold">{preview.creditor_label} te invitó a su cuenta compartida</h1>
+      <h1 className="mt-6 text-2xl font-extrabold">{preview.inviter} te invitó a {preview.group ? `"${preview.group}"` : "su cuenta compartida"}</h1>
       <p className="mt-2 text-muted">
-        Vas a ver los cargos y abonos entre ustedes y podrás registrar los tuyos. {preview.creditor_label} no verá nada más de tus finanzas, y tú tampoco de las suyas.
+        {preview.group ? "Vas a ver los gastos del grupo y podrás anotar los tuyos." : "Vas a ver los cargos y abonos entre ustedes y podrás registrar los tuyos."} {preview.inviter} no verá nada más de tus finanzas, y tú tampoco de las suyas.
       </p>
       {wrongEmail ? (
         <>

@@ -1,19 +1,15 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
 import { Button, Input, useToast } from "@titoapps/ui";
 import { CURRENCIES, CURRENCY_NAME, CURRENCY_SYMBOL } from "@/lib/money";
 import { errorMessage } from "@/lib/errors";
 import { Segmented } from "@/components/Segmented";
 import { useProfile, useUpdateProfile } from "@/features/data/core";
-import { useAccounts } from "@/features/data/shared";
 import type { Currency } from "@/lib/supabase/types";
 
 /** Primera vez: nombre, moneda principal y tipo de cambio (A3). */
 export function OnboardingPage() {
   const { data: profile } = useProfile();
-  const { data: accounts = [] } = useAccounts();
   const update = useUpdateProfile();
-  const navigate = useNavigate();
   const toast = useToast();
   const [name, setName] = useState(profile?.display_name ?? "");
   const [base, setBase] = useState<Currency>("CRC");
@@ -22,9 +18,7 @@ export function OnboardingPage() {
     e.preventDefault();
     try {
       await update.mutateAsync({ display_name: name.trim() || null, base_currency: base, onboarded: true });
-      // Si llegó por invitación, lo primero que ve es la cuenta compartida (spec §5.2).
-      const shared = accounts.find((a) => a.role === "debtor");
-      navigate(shared ? `/cuentas/${shared.id}` : "/", { replace: true });
+      // Sin navegar: si llegó por invitación, la ruta ya es la de la cuenta o el grupo.
     } catch (err) {
       toast.show(errorMessage(err), "danger");
     }

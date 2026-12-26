@@ -11,6 +11,7 @@ import { TransactionsPage } from "@/features/transactions/TransactionsPage";
 import { TransactionFormPage } from "@/features/transactions/TransactionFormPage";
 import { AccountsPage } from "@/features/accounts/AccountsPage";
 import { AccountDetailPage } from "@/features/accounts/AccountDetailPage";
+import { GroupPage } from "@/features/groups/GroupPage";
 import { PaymentsPage } from "@/features/payments/PaymentsPage";
 import { RecurringPage } from "@/features/payments/RecurringPage";
 import { ReportsPage } from "@/features/reports/ReportsPage";
@@ -66,6 +67,7 @@ function SignedIn() {
         <Route path="/movimientos/:id" element={<TransactionFormPage />} />
         <Route path="/cuentas" element={<AccountsPage />} />
         <Route path="/cuentas/:id" element={<AccountDetailPage />} />
+        <Route path="/grupos/:id" element={<GroupPage />} />
         <Route path="/pagos" element={<PaymentsPage />} />
         <Route path="/recurrentes" element={<RecurringPage />} />
         <Route path="/reportes" element={<ReportsPage />} />

@@ -259,7 +259,31 @@ export function useRevokeInvite() {
   });
 }
 
-export async function invitePreview(token: string) {
+export interface InviteInfo {
+  kind: "account" | "group";
+  inviter: string;
+  /** Nombre del grupo (solo grupos). */
+  group?: string;
+  email: string;
+  valid: boolean;
+}
+
+/** El mismo enlace /invitacion/:token sirve para cuentas y para grupos. */
+export async function findInvite(token: string): Promise<InviteInfo | null> {
+  const a = await invitePreview(token);
+  if (a) return { kind: "account", inviter: a.creditor_label, email: a.email, valid: a.valid };
+  const rows = check(await supabase.rpc("group_invite_preview", { p_token: token })) as { group_name: string; inviter: string; email: string; valid: boolean }[];
+  const g = rows[0];
+  return g ? { kind: "group", inviter: g.inviter, group: g.group_name, email: g.email, valid: g.valid } : null;
+}
+
+/** Acepta y devuelve la pantalla a la que hay que ir. */
+export async function acceptAnyInvite(kind: InviteInfo["kind"], token: string): Promise<string> {
+  if (kind === "account") return `/cuentas/${await acceptInvite(token)}`;
+  return `/grupos/${check(await supabase.rpc("accept_group_invite", { p_token: token })) as string}`;
+}
+
+async function invitePreview(token: string) {
   const rows = check(await supabase.rpc("invite_preview", { p_token: token })) as {
     creditor_label: string;
     debtor_label: string;
@@ -269,7 +293,7 @@ export async function invitePreview(token: string) {
   return rows[0] ?? null;
 }
 
-export async function acceptInvite(token: string): Promise<string> {
+async function acceptInvite(token: string): Promise<string> {
   return check(await supabase.rpc("accept_invite", { p_token: token })) as string;
 }
 

@@ -21,6 +21,8 @@ export const qk = {
   linkedTx: (accountId: string) => ["linked-tx", accountId] as const,
   history: (entryId: string) => ["history", entryId] as const,
   invites: (accountId: string) => ["invites", accountId] as const,
+  groups: ["groups"] as const,
+  groupEntries: ["group-entries"] as const,
   templates: ["templates"] as const,
   payments: ["payments"] as const,
   goals: ["goals"] as const,

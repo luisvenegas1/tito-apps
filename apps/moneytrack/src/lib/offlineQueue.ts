@@ -7,8 +7,8 @@ import { isDuplicate } from "./errors";
  * y lo tratamos como éxito (idempotente).
  */
 export type QueuedOp =
-  | { id: string; kind: "insert"; table: "transactions" | "shared_entries"; row: Record<string, unknown> }
-  | { id: string; kind: "rpc"; fn: "charge_and_expense"; args: Record<string, unknown> };
+  | { id: string; kind: "insert"; table: "transactions" | "shared_entries" | "group_entries"; row: Record<string, unknown> }
+  | { id: string; kind: "rpc"; fn: "charge_and_expense" | "create_group_expense"; args: Record<string, unknown> };
 
 const KEY = "mt.offline-queue";
 const listeners = new Set<() => void>();

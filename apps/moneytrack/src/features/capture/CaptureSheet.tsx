@@ -6,6 +6,8 @@ import { todayISO } from "@/lib/dates";
 import { errorMessage } from "@/lib/errors";
 import { Segmented } from "@/components/Segmented";
 import { useCategories } from "@/features/data/core";
+import { useCreateGroupExpense, useGroups, type GroupView } from "@/features/data/groups";
+import { SplitFields, initialSplit, resolveShares, type Split } from "@/features/groups/SplitFields";
 import { useSaveTransaction } from "@/features/data/transactions";
 import { useAccounts, useChargeAndExpense, useSaveEntry, type AccountView } from "@/features/data/shared";
 import type { Category, Currency, PaidBy, TxnScope } from "@/lib/supabase/types";
@@ -14,13 +16,15 @@ import type { Category, Currency, PaidBy, TxnScope } from "@/lib/supabase/types"
 type Dest =
   | { id: string; kind: "expense" | "income"; label: string }
   | { id: string; kind: "charge" | "payment"; label: string; account: AccountView }
-  | { id: string; kind: "extension"; label: string; account: AccountView };
+  | { id: string; kind: "extension"; label: string; account: AccountView }
+  | { id: string; kind: "group"; label: string; group: GroupView };
 
-function destinations(accounts: AccountView[]): Dest[] {
+function destinations(accounts: AccountView[], groups: GroupView[]): Dest[] {
   const out: Dest[] = [
     { id: "expense", kind: "expense", label: "Mis gastos" },
     { id: "income", kind: "income", label: "Ingreso" },
   ];
+  for (const g of groups.filter((x) => x.is_active)) out.push({ id: `group:${g.id}`, kind: "group", label: `Gasto de ${g.name}`, group: g });
   for (const a of accounts.filter((x) => x.is_active)) {
     if (a.role === "creditor") {
       out.push({ id: `charge:${a.id}`, kind: "charge", label: `Cargo a ${a.otherLabel}`, account: a });
@@ -73,8 +77,11 @@ export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => 
   const saveTx = useSaveTransaction();
   const saveEntry = useSaveEntry();
   const chargeAndExpense = useChargeAndExpense();
+  const { data: groups = [] } = useGroups();
+  const groupExpense = useCreateGroupExpense();
+  const [splits, setSplits] = useState<Record<string, Split>>({});
 
-  const dests = useMemo(() => destinations(accounts), [accounts]);
+  const dests = useMemo(() => destinations(accounts, groups), [accounts, groups]);
   const [destId, setDestId] = useState("expense");
   const [raw, setRaw] = useState("");
   const [currency, setCurrency] = useState<Currency>("CRC");
@@ -96,6 +103,7 @@ export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => 
     setScope("personal");
     setMoreOpen(false);
     setPaidByMe(false);
+    setSplits({});
     setCurrency((ls.get(LS.currency) as Currency) || "CRC");
     const last = ls.get(LS.dest);
     setDestId(last && dests.some((d) => d.id === last) ? last : "expense");
@@ -103,7 +111,11 @@ export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => 
 
   const dest = dests.find((d) => d.id === destId) ?? dests[0];
   const amount = parseAmount(raw) ?? 0;
-  const needsCategory = dest.kind === "expense" || dest.kind === "income" || dest.kind === "extension" || (dest.kind === "charge" && paidByMe);
+  const groupMembers = dest.kind === "group" ? dest.group.members.filter((m) => m.is_active) : [];
+  const split = dest.kind === "group" ? splits[dest.group.id] ?? initialSplit(groupMembers, dest.group.default_payer_id, dest.group.me.id) : null;
+  const shares = split ? resolveShares(split, amount, currency) : null;
+  const myPart = dest.kind === "group" && Boolean(split?.people.includes(dest.group.me.id));
+  const needsCategory = myPart || dest.kind === "expense" || dest.kind === "income" || dest.kind === "extension" || (dest.kind === "charge" && paidByMe);
   const catList = byUsage(
     categories.filter((c) => !c.is_archived && (dest.kind === "income" ? c.kind_hint === "income" : c.kind_hint === "expense")),
   );
@@ -139,11 +151,26 @@ export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => 
           my_share: 0.5,
           fx_rate: null, // la base congela el TC del día
           shared_entry_id: null,
+          group_entry_id: null,
           recurring_template_id: null,
           linked_transaction_id: null,
           note: concept.trim() || null,
           tags: [],
           client_uuid: null,
+        });
+      } else if (dest.kind === "group") {
+        if (!split || !shares) return toast.show("Marca para quién era", "danger");
+        queued = await groupExpense.mutateAsync({
+          group_id: dest.group.id,
+          amount,
+          currency,
+          occurred_on: date,
+          concept: concept.trim() || cat?.name || "Gasto",
+          note: null,
+          paid_by: split.paidBy,
+          shares,
+          addMine: myPart,
+          category: myPart ? categoryId : null,
         });
       } else if (dest.kind === "extension") {
         queued = await chargeAndExpense.mutateAsync({
@@ -215,6 +242,8 @@ export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => 
       : `Sube lo que ${dest.account.otherLabel} te debe. No cuenta como gasto tuyo.`;
   } else if (dest.kind === "extension") {
     hint = `Se anota en la cuenta con ${dest.account.otherLabel} y en tus gastos.`;
+  } else if (dest.kind === "group") {
+    hint = myPart ? "En tus gastos se anota solo tu parte." : "No era para ti: no cuenta en tus gastos.";
   }
 
   return (
@@ -268,6 +297,19 @@ export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => 
         </label>
       )}
 
+      {dest.kind === "group" && split && (
+        <div className="mt-4">
+          <SplitFields
+            members={groupMembers}
+            meId={dest.group.me.id}
+            split={split}
+            onChange={(s) => setSplits((all) => ({ ...all, [dest.group.id]: s }))}
+            amount={amount}
+            currency={currency}
+          />
+        </div>
+      )}
+
       {/* Categorías o concepto */}
       {needsCategory && (
         <div className="-mx-5 mt-4 flex gap-2 overflow-x-auto px-5 pb-1">
@@ -279,10 +321,10 @@ export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => 
           ))}
         </div>
       )}
-      {(!needsCategory || moreOpen || dest.kind === "extension" || dest.kind === "charge") && (
+      {(!needsCategory || moreOpen || dest.kind === "extension" || dest.kind === "charge" || dest.kind === "group") && (
         <Input
           className="mt-3"
-          placeholder={needsCategory ? "Nota (opcional)" : "Concepto (ej. Súper, Farmacia, Depósito)"}
+          placeholder={dest.kind === "group" ? "¿Qué fue? (ej. Súper)" : needsCategory ? "Nota (opcional)" : "Concepto (ej. Súper, Farmacia, Depósito)"}
           value={concept}
           onChange={(e) => setConcept(e.target.value)}
         />

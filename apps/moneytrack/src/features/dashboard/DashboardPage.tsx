@@ -14,6 +14,9 @@ import { MoneyByCurrency } from "@/components/Money";
 import { ErrorNote } from "@/components/Empty";
 import { useBaseCurrency, useCategoryMap, useProfile, useRates } from "@/features/data/core";
 import { useTransactions } from "@/features/data/transactions";
+import { useGroupEntries, useGroups } from "@/features/data/groups";
+import { settle } from "@/lib/groups";
+import { transferLabel } from "@/features/groups/GroupPage";
 import { useAccounts, useAllEntries, useMyLinkedEntryIds } from "@/features/data/shared";
 import { useNotifications, useScheduledPayments, useTemplates } from "@/features/data/planning";
 import { useOpenCapture } from "@/components/layout/AppLayout";
@@ -30,6 +33,8 @@ export function DashboardPage() {
   const { data: accounts = [] } = useAccounts();
   const { data: entries = [] } = useAllEntries();
   const { data: linked } = useMyLinkedEntryIds();
+  const { data: groups = [] } = useGroups();
+  const { data: groupEntries = [] } = useGroupEntries();
   const { data: payments = [] } = useScheduledPayments();
   const { data: templates = [] } = useTemplates();
   const { data: notifications = [] } = useNotifications();
@@ -60,6 +65,11 @@ export function DashboardPage() {
   const iOwe = accounts.filter((a) => a.role === "debtor" && a.is_active);
   const debtorIds = new Set(iOwe.map((a) => a.id));
   const uncategorized = entries.filter((e) => debtorIds.has(e.account_id) && e.type === "charge" && !e.deleted_at && linked && !linked.has(e.id));
+
+  // Grupos: solo lo que me toca a mí (lo que me deben o debo).
+  const groupDebts = groups
+    .filter((g) => g.is_active)
+    .flatMap((g) => settle(groupEntries.filter((e) => e.group_id === g.id)).filter((t) => t.from === g.me.id || t.to === g.me.id).map((t) => ({ g, t })));
 
   const today = todayISO();
   const tpl = new Map(templates.map((t) => [t.id, t]));
@@ -123,8 +133,17 @@ export function DashboardPage() {
           </div>
         </div>
 
-        {(owedToMe.length > 0 || iOwe.length > 0) && (
+        {(owedToMe.length > 0 || iOwe.length > 0 || groupDebts.length > 0) && (
           <section className="card divide-y divide-border p-0">
+            {groupDebts.map(({ g, t }) => (
+              <Link key={g.id + t.from + t.to + t.currency} to={`/grupos/${g.id}`} className="row hover:bg-surface-subtle">
+                <span className="flex-1">
+                  <span className="block text-sm text-muted">{g.name}</span>
+                  <span className="font-semibold">{transferLabel(t, g)}</span>
+                </span>
+                <span className={cn("amount text-lg", t.to === g.me.id && "text-teal")}>{formatMoney(t.amount, t.currency)}</span>
+              </Link>
+            ))}
             {owedToMe.map((a) => (
               <Link key={a.id} to={`/cuentas/${a.id}`} className="row hover:bg-surface-subtle">
                 <span className="flex-1">

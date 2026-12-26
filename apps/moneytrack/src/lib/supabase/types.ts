@@ -72,6 +72,8 @@ export interface Transaction {
   /** TC congelado del día (colones por unidad). Nulo en colones. */
   fx_rate: number | null;
   shared_entry_id: string | null;
+  /** Mi parte de un gasto compartido de un grupo. */
+  group_entry_id: string | null;
   recurring_template_id: string | null;
   linked_transaction_id: string | null;
   note: string | null;
@@ -193,4 +195,59 @@ export interface Attachment {
   transaction_id: string;
   storage_path: string;
   mime_type: string | null;
+}
+
+export interface ExpenseGroup {
+  id: string;
+  owner_id: string | null;
+  name: string;
+  default_payer_id: string | null;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface GroupMember {
+  id: string;
+  group_id: string;
+  /** null: todavía no se une. */
+  user_id: string | null;
+  name: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface GroupEntry {
+  id: string;
+  group_id: string;
+  type: "expense" | "payment";
+  amount: number;
+  currency: Currency;
+  occurred_on: string;
+  concept: string;
+  note: string | null;
+  paid_by: string;
+  paid_to: string | null;
+  /** member_id → cuánto le toca. La suma es el monto. */
+  shares: Record<string, number>;
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface GroupEntryHistory {
+  id: number;
+  changed_by: string | null;
+  changed_at: string;
+  action: "update" | "delete" | "restore";
+  old_row: GroupEntry;
+}
+
+export interface GroupInvite {
+  id: string;
+  group_id: string;
+  member_id: string;
+  email: string;
+  expires_at: string;
 }

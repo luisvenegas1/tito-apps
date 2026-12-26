@@ -429,3 +429,113 @@ describe("ingresos y pagos fijos", () => {
     await expect(create({ name: "Sin monto", auto_post: true })).rejects.toBeTruthy();
   });
 });
+
+describe("gastos compartidos en grupo", () => {
+  let ana: Awaited<ReturnType<typeof newUser>>;
+  let group: string;
+  let m: Record<string, string>; // nombre → member_id
+  const expense = (row: Record<string, unknown>) => ({ group_id: group, type: "expense", currency: "CRC", occurred_on: "2026-12-05", concept: "x", ...row });
+
+  beforeAll(async () => {
+    ana = await newUser("ana");
+    const { data, error } = await luis.db.rpc("create_group", { p_name: "Casa", p_my_name: "Luis", p_others: ["Ana", "Mamá"] });
+    if (error) throw error;
+    group = data;
+    const { data: members } = await luis.db.from("group_members").select("id, name").eq("group_id", group);
+    m = Object.fromEntries(members!.map((x) => [x.name, x.id]));
+  });
+
+  it("se le pueden anotar gastos antes de que se una, y al aceptar ve todo", async () => {
+    const { error } = await luis.db.from("group_entries").insert(expense({ amount: 200, paid_by: m.Luis, shares: { [m.Luis]: 100, [m.Ana]: 100 } }));
+    expect(error).toBeNull();
+    expect((await ana.db.from("group_entries").select("id").eq("group_id", group)).data).toEqual([]);
+
+    const { data: token } = await luis.db.rpc("create_group_invite", { p_member: m.Ana, p_email: ana.email.toUpperCase() });
+    expect((await extrano.db.rpc("accept_group_invite", { p_token: token })).error?.message).toMatch(/es para/);
+    const { data: preview } = await extrano.db.rpc("group_invite_preview", { p_token: token });
+    expect(preview).toEqual([{ group_name: "Casa", inviter: "Luis", email: ana.email, valid: true }]);
+    expect((await ana.db.rpc("accept_group_invite", { p_token: token })).data).toBe(group);
+    expect((await ana.db.rpc("accept_group_invite", { p_token: token })).error).not.toBeNull();
+    expect((await ana.db.from("group_entries").select("amount").eq("group_id", group)).data).toEqual([{ amount: 200 }]);
+  });
+
+  it("nadie de afuera ve ni escribe nada; ni mamá con su otra cuenta compartida", async () => {
+    for (const other of [mama, extrano]) {
+      for (const table of ["expense_groups", "group_members", "group_entries", "group_entry_history", "group_invites"]) {
+        const { data } = await other.db.from(table).select("id");
+        expect(data).toEqual([]);
+      }
+      const { error } = await other.db.from("group_entries").insert(expense({ amount: 1, paid_by: m.Luis, shares: { [m.Luis]: 1 } }));
+      expect(error).not.toBeNull();
+      expect((await other.db.rpc("create_group_invite", { p_member: m["Mamá"], p_email: other.email })).error).not.toBeNull();
+      expect((await other.db.rpc("sync_group_expenses", { p_group: group })).error).not.toBeNull();
+    }
+    // Ana ve el grupo, pero nada de las finanzas ni de la otra cuenta de Luis
+    expect((await ana.db.from("transactions").select("id")).data).toEqual([]);
+    expect((await ana.db.from("shared_entries").select("id")).data).toEqual([]);
+  });
+
+  it("Ana edita y elimina: queda en el historial y no hay borrado físico", async () => {
+    const { data: e } = await luis.db.from("group_entries").insert(expense({ amount: 50, paid_by: m.Luis, shares: { [m.Ana]: 50 } })).select("id").single();
+    expect((await ana.db.from("group_entries").update({ concept: "Corregido" }).eq("id", e!.id)).error).toBeNull();
+    expect((await ana.db.from("group_entries").update({ deleted_at: new Date().toISOString() }).eq("id", e!.id)).error).toBeNull();
+    expect((await ana.db.from("group_entries").delete().eq("id", e!.id)).error).not.toBeNull();
+    const { data: h } = await luis.db.from("group_entry_history").select("action, changed_by").eq("entry_id", e!.id).order("id");
+    expect(h).toEqual([{ action: "update", changed_by: ana.id }, { action: "delete", changed_by: ana.id }]);
+  });
+
+  it("rechaza repartos que no cuadran o con gente de afuera, y autores falsos", async () => {
+    const bad = [
+      { amount: 100, paid_by: m.Luis, shares: { [m.Luis]: 50, [m.Ana]: 49 } },
+      { amount: 100, paid_by: m.Luis, shares: { [m.Luis]: 150, [m.Ana]: -50 } },
+      { amount: 100, paid_by: m.Luis, shares: { [crypto.randomUUID()]: 100 } },
+      { amount: 100, paid_by: crypto.randomUUID(), shares: { [m.Luis]: 100 } },
+      { amount: 100, paid_by: m.Luis, paid_to: m.Luis, type: "payment" },
+      { amount: 100, paid_by: m.Ana, type: "payment" },
+    ];
+    for (const row of bad) expect((await luis.db.from("group_entries").insert(expense(row))).error).not.toBeNull();
+    const { data } = await ana.db.from("group_entries").insert(expense({ amount: 1, paid_by: m.Ana, shares: { [m.Ana]: 1 }, created_by: luis.id })).select("created_by").single();
+    expect(data!.created_by).toBe(ana.id);
+  });
+
+  it("solo el dueño cambia el grupo, y nadie se asigna usuarios a mano", async () => {
+    await ana.db.from("expense_groups").update({ name: "Hackeado" }).eq("id", group);
+    expect((await luis.db.from("expense_groups").select("name").eq("id", group).single()).data!.name).toBe("Casa");
+    expect((await ana.db.from("group_members").insert({ group_id: group, name: "Otro" })).error).not.toBeNull();
+    expect((await luis.db.from("group_members").update({ user_id: extrano.id }).eq("id", m["Mamá"])).error).not.toBeNull();
+    expect((await luis.db.from("expense_groups").update({ owner_id: extrano.id }).eq("id", group)).error).not.toBeNull();
+  });
+
+  it("mis gastos quedan con MI parte, se corrigen si cambia y se quitan si se elimina", async () => {
+    const { data: id, error } = await luis.db.rpc("create_group_expense", {
+      p_group: group, p_amount: 300, p_currency: "CRC", p_date: "2026-12-06", p_concept: "Súper", p_note: null,
+      p_paid_by: m.Luis, p_shares: { [m.Luis]: 100, [m.Ana]: 200 }, p_client_uuid: crypto.randomUUID(), p_add_mine: true,
+    });
+    expect(error).toBeNull();
+    const mine = async (u: typeof luis) => (await u.db.from("transactions").select("amount").eq("group_entry_id", id)).data!.map((t) => Number(t.amount));
+    expect(await mine(luis)).toEqual([100]);
+    expect(await mine(ana)).toEqual([]);
+    await ana.db.rpc("sync_group_expenses", { p_group: group });
+    expect(await mine(ana)).toEqual([200]);
+
+    await ana.db.from("group_entries").update({ shares: { [m.Luis]: 150, [m.Ana]: 150 } }).eq("id", id);
+    await luis.db.rpc("sync_group_expenses", { p_group: group });
+    expect(await mine(luis)).toEqual([150]);
+    await luis.db.from("group_entries").update({ deleted_at: new Date().toISOString() }).eq("id", id);
+    await luis.db.rpc("sync_group_expenses", { p_group: group });
+    expect(await mine(luis)).toEqual([]);
+    expect((await luis.db.rpc("sync_group_expenses", { p_group: group })).data).toBe(0);
+  });
+
+  it("no se puede ligar un gasto propio a un grupo ajeno", async () => {
+    const { data: e } = await luis.db.from("group_entries").select("id").eq("group_id", group).limit(1).single();
+    const { error } = await extrano.db.from("transactions").insert({ user_id: extrano.id, kind: "expense", amount: 1, currency: "CRC", group_entry_id: e!.id });
+    expect(error).not.toBeNull();
+  });
+
+  it("quien se quita del grupo deja de verlo", async () => {
+    await luis.db.from("group_members").update({ is_active: false }).eq("id", m.Ana);
+    expect((await ana.db.from("group_entries").select("id")).data).toEqual([]);
+    await luis.db.from("group_members").update({ is_active: true }).eq("id", m.Ana);
+  });
+});

@@ -32,7 +32,11 @@ export function AuthPage({ presetEmail, intro }: { presetEmail?: string; intro?:
           options: { data: { display_name: name.trim() }, emailRedirectTo: window.location.href },
         });
         if (error) throw error;
-        if (!data.session) setNotice("Te enviamos un correo para confirmar tu cuenta. Ábrelo y vuelve aquí.");
+        // Supabase responde "ok" sin enviar nada si el correo ya tiene cuenta (identities vacío).
+        if (!data.session && data.user?.identities?.length === 0) {
+          setMode("login");
+          setNotice("Ese correo ya tiene cuenta. Entra con tu contraseña de siempre.");
+        } else if (!data.session) setNotice("Te enviamos un correo para confirmar tu cuenta. Ábrelo y vuelve aquí.");
       } else {
         // Supabase no da error si el correo no existe; solo si el envío falló o se pasó el límite.
         const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset` });

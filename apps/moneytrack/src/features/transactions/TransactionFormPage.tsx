@@ -92,6 +92,7 @@ export function TransactionFormPage() {
         my_share: Math.min(100, Math.max(0, Number(myShare) || 50)) / 100,
         fx_rate: currency === "CRC" ? null : parseAmount(fx) || null,
         shared_entry_id: duplicate ? null : existing.data?.shared_entry_id ?? null,
+        group_entry_id: duplicate ? null : existing.data?.group_entry_id ?? null,
         recurring_template_id: duplicate ? null : existing.data?.recurring_template_id ?? null,
         linked_transaction_id: existing.data?.linked_transaction_id ?? null,
         note: note.trim() || null,
@@ -220,6 +221,9 @@ export function TransactionFormPage() {
           <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Opcional" />
         </label>
 
+        {existing.data?.group_entry_id && (
+          <p className="notice rounded-xl px-3 py-2 text-sm">Es tu parte de un gasto compartido. Para cambiar el monto o la fecha, hazlo en el grupo; aquí puedes ponerle categoría.</p>
+        )}
         {existing.data?.shared_entry_id && (
           <p className="notice rounded-xl px-3 py-2 text-sm">Este gasto viene de una compra con la extensión. Si lo cambias aquí, el libro compartido no cambia.</p>
         )}
