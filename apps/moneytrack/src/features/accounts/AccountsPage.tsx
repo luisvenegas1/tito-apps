@@ -102,7 +102,7 @@ export function AccountsPage() {
                           <span className="block truncate text-xs text-muted">{g.members.filter((m) => m.is_active).map((m) => (m.id === g.me.id ? "Tú" : m.name)).join(", ")}</span>
                         </span>
                         <span className="text-right">
-                          {mine.length === 0 ? <span className="text-sm text-muted">Estás a mano</span> : mine.map((t) => (
+                          {mine.length === 0 ? <span className="text-sm text-muted">No debes nada ni te deben</span> : mine.map((t) => (
                             <span key={t.from + t.to + t.currency} className="block">
                               <span className="amount block text-lg">{formatMoney(t.amount, t.currency)}</span>
                               <span className="text-xs text-muted">{transferLabel(t, g)}</span>

@@ -81,7 +81,7 @@ export function GroupPage() {
 
       <section className="mx-4 mt-4 rounded-3xl bg-teal-deep p-5 text-white">
         {transfers.length === 0 ? (
-          <p className="text-2xl font-extrabold">Están a mano</p>
+          <p className="text-2xl font-extrabold">Nadie debe nada</p>
         ) : (
           <ul className="space-y-2">
             {transfers.map((t) => (
@@ -193,8 +193,8 @@ function SyncNotice({ group, count }: { group: GroupView; count: number }) {
   const [category, setCategory] = useState("");
   return (
     <section className="notice mx-4 mt-3 rounded-2xl p-3 text-sm">
-      <p className="font-semibold">{count === 1 ? "1 gasto sin poner al día en tus finanzas" : `${count} gastos sin poner al día en tus finanzas`}</p>
-      <p>Se anota solo tu parte de cada uno.</p>
+      <p className="font-semibold">{count === 1 ? "1 gasto del grupo falta o cambió en tus gastos personales" : `${count} gastos del grupo faltan o cambiaron en tus gastos personales`}</p>
+      <p>Se suma solo tu parte de cada uno, para que cuente en tu mes.</p>
       <div className="mt-2 flex gap-2">
         <Select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Categoría">
           <option value="">Sin categoría</option>
@@ -206,13 +206,13 @@ function SyncNotice({ group, count }: { group: GroupView; count: number }) {
           onClick={async () => {
             try {
               await sync.mutateAsync({ group: group.id, category: category || null });
-              toast.show("Tus gastos están al día", "success");
+              toast.show("Tu parte ya está en tus gastos", "success");
             } catch (e) {
               toast.show(errorMessage(e), "danger");
             }
           }}
         >
-          Poner al día
+          Agregar mi parte
         </Button>
       </div>
     </section>

@@ -121,6 +121,6 @@ export function statementText(
     lines.push("");
   }
   const now = owes(live);
-  lines.push(now.length ? `*Al ${day(to)}:*` : `*Al ${day(to)} están a mano.*`, ...now.map((l) => `*${l}*`));
+  lines.push(now.length ? `*Al ${day(to)}:*` : `*Al ${day(to)} nadie debe nada.*`, ...now.map((l) => `*${l}*`));
   return lines.join("\n");
 }
