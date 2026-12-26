@@ -5,7 +5,7 @@ import { requireUserId, supabase } from "@/lib/supabase/client";
 import { check } from "@/lib/errors";
 import { qk } from "@/lib/query";
 import { addMonths, currentMonth, monthRange } from "@/lib/dates";
-import type { AppNotification, Goal, RecurringTemplate, ScheduledPayment } from "@/lib/supabase/types";
+import type { AppNotification, Goal, RecurringTemplate, ScheduledPayment, Transaction } from "@/lib/supabase/types";
 
 export function useTemplates() {
   return useQuery({
@@ -34,6 +34,7 @@ export function useSaveTemplate() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.templates });
       qc.invalidateQueries({ queryKey: qk.payments });
+      qc.invalidateQueries({ queryKey: qk.tx }); // si tocaba hoy, ya se registró
     },
   });
 }
@@ -58,24 +59,31 @@ export function useScheduledPayments() {
         check(
           await supabase
             .from("scheduled_payments")
-            .select("*")
+            .select("*, tx:transactions!scheduled_payments_transaction_id_fkey(amount, currency)")
             .gte("due_date", monthRange(addMonths(currentMonth(), -1)).from)
             .order("due_date"),
-        ) as ScheduledPayment[]
-      ).map((p) => ({ ...p, amount_est: p.amount_est === null ? null : Number(p.amount_est) })),
+        ) as (ScheduledPayment & { tx: Pick<Transaction, "amount" | "currency"> | null })[]
+      ).map(({ tx, ...p }): ScheduledPayment => ({
+        ...p,
+        // Ya registrado: se muestra el monto real del movimiento, no el estimado.
+        amount_est: tx ? Number(tx.amount) : p.amount_est === null ? null : Number(p.amount_est),
+        currency: tx?.currency ?? p.currency,
+      })),
   });
 }
 
 /**
- * Genera las instancias del período al abrir la app (respaldo del pg_cron:
- * si el cron no corrió, el usuario igual ve sus pagos). Idempotente.
+ * Al abrir la app genera las instancias del período y registra las automáticas que ya
+ * tocan (respaldo del pg_cron: si no corrió, el usuario igual queda al día). Idempotente.
  */
 export function useEnsureScheduledPayments(enabled: boolean) {
   const qc = useQueryClient();
   useEffect(() => {
     if (!enabled) return;
     supabase.rpc("generate_scheduled_payments", {}).then(({ data }) => {
-      if (data) qc.invalidateQueries({ queryKey: qk.payments });
+      if (!data) return;
+      qc.invalidateQueries({ queryKey: qk.payments });
+      qc.invalidateQueries({ queryKey: qk.tx });
     });
   }, [enabled, qc]);
 }

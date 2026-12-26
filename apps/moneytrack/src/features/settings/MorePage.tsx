@@ -8,7 +8,7 @@ const SECTIONS = [
     title: "Planificar",
     items: [
       { to: "/pagos", label: "Próximos pagos", hint: "Qué vence y qué está atrasado" },
-      { to: "/recurrentes", label: "Pagos fijos", hint: "Préstamo, condominio, seguros…" },
+      { to: "/recurrentes", label: "Ingresos y pagos fijos", hint: "Salario, préstamo, condominio, seguros…" },
       { to: "/metas", label: "Metas", hint: "Ahorro y topes por categoría" },
     ],
   },

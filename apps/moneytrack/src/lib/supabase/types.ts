@@ -7,7 +7,7 @@ export type ForeignCurrency = Exclude<Currency, "CRC">;
 export type TxnKind = "expense" | "income" | "advance" | "reimbursement";
 export type PaidBy = "me" | "partner" | "shared" | "other";
 export type TxnScope = "personal" | "household" | "shared";
-export type RecurrenceFreq = "monthly" | "weekly" | "biweekly" | "yearly";
+export type RecurrenceFreq = "monthly" | "semimonthly" | "biweekly" | "weekly" | "yearly";
 export type PaymentStatus = "pending" | "paid" | "skipped";
 export type GoalType = "savings" | "spend_reduction";
 export type SharedEntryType = "charge" | "payment";
@@ -143,6 +143,10 @@ export interface RecurringTemplate {
   scope: TxnScope;
   frequency: RecurrenceFreq;
   due_day: number | null;
+  /** Segundo día del mes (solo 'semimonthly'). */
+  due_day_2: number | null;
+  /** true: al llegar la fecha el movimiento se registra solo. */
+  auto_post: boolean;
   start_on: string;
   end_on: string | null;
   is_active: boolean;
@@ -152,6 +156,8 @@ export interface ScheduledPayment {
   id: string;
   template_id: string;
   due_date: string;
+  /** El usuario cambió monto o fecha solo para este período. */
+  customized: boolean;
   amount_est: number | null;
   currency: Currency;
   status: PaymentStatus;

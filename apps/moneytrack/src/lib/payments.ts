@@ -20,7 +20,15 @@ export function paymentState(dueISO: string, status: PaymentStatus, todayISO: st
   return { kind: "upcoming", days: d };
 }
 
-export function paymentStateLabel(s: PaymentState): string {
+export function paymentStateLabel(s: PaymentState, isIncome = false): string {
+  if (isIncome) {
+    switch (s.kind) {
+      case "paid": return "Recibido";
+      case "overdue": return s.days === 1 ? "Se esperaba ayer" : `Se esperaba hace ${s.days} días`;
+      case "today": return "Entra hoy";
+      case "tomorrow": return "Entra mañana";
+    }
+  }
   switch (s.kind) {
     case "paid": return "Pagado";
     case "skipped": return "Omitido";

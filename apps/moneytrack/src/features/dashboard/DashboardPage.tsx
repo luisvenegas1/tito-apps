@@ -62,7 +62,7 @@ export function DashboardPage() {
   const uncategorized = entries.filter((e) => debtorIds.has(e.account_id) && e.type === "charge" && !e.deleted_at && linked && !linked.has(e.id));
 
   const today = todayISO();
-  const tplName = new Map(templates.map((t) => [t.id, t.name]));
+  const tpl = new Map(templates.map((t) => [t.id, t]));
   const upcoming = payments
     .filter((p) => p.status === "pending")
     .map((p) => ({ p, st: paymentState(p.due_date, p.status, today) }))
@@ -163,37 +163,47 @@ export function DashboardPage() {
 
         <section className="card">
           <div className="flex items-center justify-between">
-            <h2 className="font-bold">Próximos pagos</h2>
+            <h2 className="font-bold">Lo que viene</h2>
             <Link to="/pagos" className="text-sm font-semibold text-primary">Ver todos</Link>
           </div>
           {upcoming.length === 0 ? (
             <p className="mt-2 text-sm text-muted">
               Nada pendiente en las próximas dos semanas.{" "}
-              {templates.length === 0 && <Link to="/recurrentes" className="font-semibold text-primary">Agrega tus pagos fijos</Link>}
+              {templates.length === 0 && <Link to="/recurrentes" className="font-semibold text-primary">Agrega tu salario y tus pagos fijos</Link>}
             </p>
           ) : (
             <ul className="mt-2 divide-y divide-border">
-              {upcoming.map(({ p, st }) => (
+              {upcoming.map(({ p, st }) => {
+                const t = tpl.get(p.template_id);
+                const isIncome = t?.kind === "income";
+                return (
                 <li key={p.id} className="flex items-center justify-between py-2.5">
                   <span>
-                    <span className="block font-medium">{tplName.get(p.template_id)}</span>
+                    <span className="block font-medium">{t?.name}</span>
                     <span className={cn("text-sm", st.kind === "overdue" ? "font-semibold text-deficit" : st.kind === "today" || st.kind === "tomorrow" ? "font-semibold text-amber-600" : "text-muted")}>
-                      {paymentStateLabel(st)}
+                      {paymentStateLabel(st, isIncome)}
+                      {t?.auto_post && <span className="font-normal text-muted"> · se registra solo</span>}
                     </span>
                   </span>
                   <span className="flex items-center gap-3">
-                    {p.amount_est !== null && <span className="amount">{formatMoney(p.amount_est, p.currency)}</span>}
-                    <button
+                    {p.amount_est !== null && (
+                      <span className={cn("amount", isIncome && "text-emerald-700 dark:text-emerald-300")}>
+                        {isIncome && "+"}
+                        {formatMoney(p.amount_est, p.currency)}
+                      </span>
+                    )}
+                    {!t?.auto_post && <button
                       type="button"
                       onClick={() => setPaying(p)}
                       className="rounded-full border border-primary px-3 py-1 text-sm font-semibold text-primary hover:bg-primary hover:text-primary-contrast"
-                      aria-label={`Marcar pagado: ${tplName.get(p.template_id)}`}
+                      aria-label={`${isIncome ? "Marcar recibido" : "Marcar pagado"}: ${t?.name}`}
                     >
-                      Pagar
-                    </button>
+                      {isIncome ? "Recibí" : "Pagar"}
+                    </button>}
                   </span>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </section>
@@ -223,7 +233,7 @@ export function DashboardPage() {
           )}
         </section>
 
-        <PaySheet payment={paying} name={paying ? tplName.get(paying.template_id) ?? "" : ""} onClose={() => setPaying(null)} />
+        <PaySheet payment={paying} name={paying ? tpl.get(paying.template_id)?.name ?? "" : ""} isIncome={paying ? tpl.get(paying.template_id)?.kind === "income" : false} onClose={() => setPaying(null)} />
 
         <section className="card">
           <h2 className="font-bold">Últimos 6 meses</h2>

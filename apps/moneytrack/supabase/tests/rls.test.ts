@@ -341,3 +341,91 @@ describe("recurrencia", () => {
     expect(hidden).toEqual([]);
   });
 });
+
+describe("ingresos y pagos fijos", () => {
+  // Hoy en Costa Rica, igual que today_cr() en la base.
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Costa_Rica" }).format(new Date());
+  const shift = (days: number) => new Date(Date.parse(today) + days * 86_400_000).toISOString().slice(0, 10);
+  let fijo: Awaited<ReturnType<typeof newUser>>;
+  beforeAll(async () => {
+    fijo = await newUser("fijo");
+  });
+  const create = async (row: Record<string, unknown>) => {
+    const { data, error } = await fijo.db.from("recurring_templates").insert({ user_id: fijo.id, currency: "CRC", ...row }).select("id").single();
+    if (error) throw error;
+    return data!.id as string;
+  };
+  const generate = async (until?: string) => {
+    const { data, error } = await fijo.db.rpc("generate_scheduled_payments", until ? { p_until: until } : {});
+    if (error) throw error;
+    return data as number;
+  };
+  const rows = async (id: string) =>
+    (await fijo.db.from("scheduled_payments").select("*").eq("template_id", id).order("occurrence_on")).data!;
+  const txs = async (id: string) =>
+    (await fijo.db.from("transactions").select("*").eq("recurring_template_id", id).order("occurred_on")).data!;
+
+  it("el automático se registra solo una vez, con su fecha, aunque se abra la app en varios lados a la vez", async () => {
+    const id = await create({ kind: "income", name: "Salario semanal", amount_est: 500000, frequency: "weekly", start_on: shift(-7), auto_post: true });
+    await Promise.all([generate(), generate(), generate()]);
+    await generate();
+    expect((await txs(id)).map((t) => [t.kind, Number(t.amount), t.occurred_on])).toEqual([
+      ["income", 500000, shift(-7)],
+      ["income", 500000, today],
+    ]);
+    expect((await rows(id)).filter((r) => r.status === "pending").every((r) => r.due_date > today)).toBe(true);
+  });
+
+  it("borrar el movimiento de un mes no lo vuelve a crear", async () => {
+    const id = await create({ name: "Carro", amount_est: 100, frequency: "weekly", start_on: today, auto_post: true });
+    await generate();
+    await fijo.db.from("transactions").delete().eq("recurring_template_id", id);
+    await generate();
+    expect(await txs(id)).toEqual([]);
+  });
+
+  it("cambiar uno solo no toca los demás; cambiar el fijo actualiza el resto y respeta lo ya registrado", async () => {
+    const id = await create({ kind: "income", name: "Salario", amount_est: 1000, frequency: "weekly", start_on: today, auto_post: true });
+    await generate();
+    const [, vacaciones] = await rows(id);
+    await fijo.db.from("scheduled_payments").update({ amount_est: 700 }).eq("id", vacaciones.id);
+    expect((await rows(id)).slice(0, 4).map((r) => Number(r.amount_est))).toEqual([1000, 700, 1000, 1000]);
+
+    await fijo.db.from("recurring_templates").update({ amount_est: 1200 }).eq("id", id);
+    await generate();
+    expect((await rows(id)).slice(0, 4).map((r) => Number(r.amount_est))).toEqual([1000, 700, 1200, 1200]);
+    expect((await txs(id)).map((t) => Number(t.amount))).toEqual([1000]);
+  });
+
+  it("posponer no duplica el original", async () => {
+    const id = await create({ name: "Seguro", amount_est: 10, frequency: "weekly", start_on: shift(3) });
+    await generate();
+    const before = await rows(id);
+    await fijo.db.from("scheduled_payments").update({ due_date: shift(6) }).eq("id", before[0].id);
+    expect(await generate()).toBe(0);
+    expect((await rows(id)).length).toBe(before.length);
+  });
+
+  it("quincenal cae en los dos días elegidos y se ajusta a febrero", async () => {
+    const id = await create({ name: "Quincena", amount_est: 10, frequency: "semimonthly", due_day: 30, due_day_2: 15, start_on: shift(1) });
+    const year = Number(today.slice(0, 4)) + 1;
+    await generate(`${year}-03-31`);
+    const last = new Date(Date.UTC(year, 2, 0)).getUTCDate();
+    const dates = (await rows(id)).map((r) => r.due_date).filter((d) => d >= `${year}-02-01`);
+    expect(dates).toEqual([`${year}-02-15`, `${year}-02-${last}`, `${year}-03-15`, `${year}-03-30`]);
+  });
+
+  it("pausar quita lo pendiente y no registra nada; el manual espera confirmación", async () => {
+    const paused = await create({ name: "Pausado", amount_est: 10, frequency: "weekly", start_on: shift(1), auto_post: true });
+    const manual = await create({ name: "Manual", amount_est: 10, frequency: "weekly", start_on: today });
+    await generate();
+    await fijo.db.from("recurring_templates").update({ is_active: false }).eq("id", paused);
+    await generate();
+    expect(await rows(paused)).toEqual([]);
+    expect(await txs(manual)).toEqual([]);
+  });
+
+  it("el automático necesita monto", async () => {
+    await expect(create({ name: "Sin monto", auto_post: true })).rejects.toBeTruthy();
+  });
+});

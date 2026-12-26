@@ -235,6 +235,14 @@ describe("pagos programados", () => {
     expect(paymentStateLabel(paymentState("2026-09-27", "pending", "2026-09-30"))).toBe("Atrasado 3 días");
     expect(paymentStateLabel(paymentState("2026-09-27", "paid", "2026-09-30"))).toBe("Pagado");
   });
+
+  it("los ingresos no 'vencen'", () => {
+    const label = (due: string, status: "pending" | "paid" = "pending") => paymentStateLabel(paymentState(due, status, "2026-09-30"), true);
+    expect(label("2026-09-30")).toBe("Entra hoy");
+    expect(label("2026-09-29")).toBe("Se esperaba ayer");
+    expect(label("2026-10-15")).toBe("En 15 días");
+    expect(label("2026-09-30", "paid")).toBe("Recibido");
+  });
 });
 
 describe("fechas", () => {
