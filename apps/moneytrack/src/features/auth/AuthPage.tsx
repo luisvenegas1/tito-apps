@@ -90,9 +90,9 @@ export function AuthPage({ presetEmail, intro }: { presetEmail?: string; intro?:
           )}
         </div>
 
-        {error && <p role="alert" className="mt-4 rounded-xl bg-deficit/10 px-3 py-2 text-sm text-deficit">{error}</p>}
+        {error && <p role="alert" className="notice-error mt-4 rounded-xl px-3 py-2 text-sm font-medium">{error}</p>}
         {notice && (
-          <p role="status" className="mt-4 rounded-xl border border-emerald-600/40 bg-mint/40 px-3 py-2 text-sm font-medium text-teal-deep dark:bg-emerald-500/15 dark:text-mint">
+          <p role="status" className="notice mt-4 rounded-xl px-3 py-2 text-sm font-medium">
             {notice}
           </p>
         )}

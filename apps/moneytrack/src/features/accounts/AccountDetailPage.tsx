@@ -356,9 +356,9 @@ function EntryDetailSheet({
       <p className="mt-2 text-sm text-muted">Registró: {authorLabel(account, entry.created_by, myId)}</p>
 
       {isDebtorCharge && !entry.deleted_at && !linkedTx && (
-        <div className="mt-4 rounded-2xl bg-mint/25 p-3">
+        <div className="notice mt-4 rounded-2xl p-3">
           <p className="text-sm font-semibold">Esta compra es un gasto tuyo</p>
-          <p className="text-xs text-muted">Pásala a tus gastos para que cuente en tu mes.</p>
+          <p className="text-xs">Pásala a tus gastos para que cuente en tu mes.</p>
           <div className="mt-2 flex gap-2">
             <Select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} aria-label="Categoría">
               <option value="">Sin categoría</option>

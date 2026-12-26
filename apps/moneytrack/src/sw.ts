@@ -1,9 +1,33 @@
 /// <reference lib="webworker" />
-import { precacheAndRoute } from "workbox-precaching";
+import { matchPrecache, precacheAndRoute } from "workbox-precaching";
 
 // Service worker de Money Track: precache (Workbox) + Web Push de recordatorios.
 // Compilado por vite-plugin-pwa (injectManifest); no lo procesa `tsc` de la app.
 declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: Array<{ url: string; revision: string | null }> };
+
+// La versión nueva toma control sin esperar a que se cierren todas las pestañas.
+self.addEventListener("install", () => void self.skipWaiting());
+self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+
+// Al abrir o recargar: primero la red, para ver siempre lo último publicado. Sin red
+// (o si tarda más de 4 s), la copia guardada. Nunca recarga la página por su cuenta.
+async function openPage(request: Request): Promise<Response> {
+  const network = fetch(request).then((r) => (r.status >= 500 ? Promise.reject(new Error(String(r.status))) : r));
+  network.catch(() => {}); // si gana el límite de tiempo, no dejar un rechazo sin manejar
+  const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), 4000));
+  try {
+    return await Promise.race([network, timeout]);
+  } catch {
+    return (await matchPrecache("/index.html")) ?? network;
+  }
+}
+
+// Va antes de precacheAndRoute, que respondería con el index.html guardado.
+self.addEventListener("fetch", (event) => {
+  if (event.request.mode !== "navigate") return;
+  event.stopImmediatePropagation();
+  event.respondWith(openPage(event.request));
+});
 
 precacheAndRoute(self.__WB_MANIFEST);
 

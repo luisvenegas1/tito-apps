@@ -55,6 +55,13 @@ body {
   .section-title {
     @apply px-1 pb-2 pt-5 text-sm font-semibold text-muted;
   }
+  /* Avisos: ÚNICO estilo para mensajes verdes y de error (legible en claro y oscuro). */
+  .notice {
+    @apply border border-emerald-600/40 bg-mint/40 text-teal-deep dark:bg-emerald-500/15 dark:text-mint;
+  }
+  .notice-error {
+    @apply border border-deficit/40 bg-deficit/5 text-rose-700 dark:bg-deficit/15 dark:text-rose-200;
+  }
   .hero {
     background: linear-gradient(135deg, #0f172a 0%, #134e4a 100%);
   }

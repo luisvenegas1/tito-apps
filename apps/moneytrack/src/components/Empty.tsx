@@ -22,8 +22,8 @@ export function Loading() {
 export function ErrorNote({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const msg = error instanceof Error ? error.message : "No se pudo cargar.";
   return (
-    <div className="m-4 rounded-2xl border border-deficit/30 bg-deficit/5 p-4 text-sm">
-      <p className="text-deficit">{msg}</p>
+    <div className="notice-error m-4 rounded-2xl p-4 text-sm">
+      <p>{msg}</p>
       {onRetry && (
         <button type="button" onClick={onRetry} className="mt-2 font-semibold text-primary">
           Reintentar

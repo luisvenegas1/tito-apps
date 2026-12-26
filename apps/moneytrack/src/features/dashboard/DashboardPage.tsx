@@ -153,11 +153,11 @@ export function DashboardPage() {
         )}
 
         {uncategorized.length > 0 && (
-          <Link to={`/cuentas/${uncategorized[0].account_id}`} className="card block border-teal/40 bg-mint/20">
+          <Link to={`/cuentas/${uncategorized[0].account_id}`} className="card notice block">
             <p className="font-semibold">
               {uncategorized.length === 1 ? "1 compra con la extensión sin categorizar" : `${uncategorized.length} compras con la extensión sin categorizar`}
             </p>
-            <p className="mt-0.5 text-sm text-muted">Pásalas a tus gastos para que cuenten en tu mes.</p>
+            <p className="mt-0.5 text-sm">Pásalas a tus gastos para que cuenten en tu mes.</p>
           </Link>
         )}
 

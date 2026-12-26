@@ -221,7 +221,7 @@ export function TransactionFormPage() {
         </label>
 
         {existing.data?.shared_entry_id && (
-          <p className="rounded-xl bg-mint/30 px-3 py-2 text-sm">Este gasto viene de una compra con la extensión. Si lo cambias aquí, el libro compartido no cambia.</p>
+          <p className="notice rounded-xl px-3 py-2 text-sm">Este gasto viene de una compra con la extensión. Si lo cambias aquí, el libro compartido no cambia.</p>
         )}
 
         {error && <p role="alert" className="text-sm text-deficit">{error}</p>}
